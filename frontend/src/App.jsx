@@ -65,7 +65,7 @@ const App = () => {
   const handlePredict = async () => {
     setLoading(true);
     try {
-      const response = await axios.post('http://127.0.0.1:5001/predict', formData);
+      const response = await axios.post('/api/predict', formData);
       // Simulate slight delay for effect
       setTimeout(() => {
         setResult(response.data);

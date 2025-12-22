@@ -1,0 +1,17 @@
+{
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/zeo_api.py" },
+    { "source": "/(.*)", "destination": "/frontend/$1" }
+  ],
+  "builds": [
+    {
+        "src": "api/zeo_api.py",
+        "use": "@vercel/python"
+    },
+    {
+        "src": "frontend/package.json",
+        "use": "@vercel/static-build",
+        "config": { "distDir": "dist" }
+    }
+  ]
+}
