@@ -52,12 +52,13 @@ y = df[target]
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
 # Preprocessor
-categorical = ['house_condition']
-numerical = ['BHK', 'total_sqft', 'location_cluster']
+# Preprocessor using INDICES (so we can pass numpy arrays in inference, avoiding Pandas dependency)
+categorical_idx = [2] # house_condition
+numerical_idx = [0, 1, 3] # BHK, total_sqft, location_cluster
 
 preprocessor = ColumnTransformer([
-    ('cat', OneHotEncoder(handle_unknown='ignore'), categorical),
-    ('num', StandardScaler(), numerical)
+    ('cat', OneHotEncoder(handle_unknown='ignore'), categorical_idx),
+    ('num', StandardScaler(), numerical_idx)
 ])
 
 # Pipelines
@@ -71,8 +72,9 @@ best_model = None
 
 # Train and evaluate
 for name, model in models.items():
-    model.fit(X_train, y_train)
-    y_pred = model.predict(X_test)
+    # Pass Numpy Arrays (.values) to ensure pipeline learns to handle arrays
+    model.fit(X_train.values, y_train)
+    y_pred = model.predict(X_test.values)
     r2 = r2_score(y_test, y_pred)
     mae = mean_absolute_error(y_test, y_pred)
     rmse = mean_squared_error(y_test, y_pred) ** 0.5

@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import joblib
-import pandas as pd
+
 import numpy as np
 import os
 
@@ -43,17 +43,13 @@ def predict():
         # Feature Engineering: 1. Determine Location Cluster
         location_cluster = cluster_model.predict([[lat, lon]])[0]
         
-        # Feature Engineering: 2. Construct Input DataFrame
-        # MUST match the columns used in training (zeo_model.py)
-        input_df = pd.DataFrame([{
-            'BHK': BHK,
-            'total_sqft': sqft,
-            'house_condition': condition,
-            'location_cluster': location_cluster
-        }])
+        # Feature Engineering: 2. Construct Input Array (No Pandas)
+        # Order MUST match training indices: [BHK, total_sqft, house_condition, location_cluster]
+        # We use dtype=object because 'house_condition' is a string.
+        input_array = np.array([[BHK, sqft, condition, location_cluster]], dtype=object)
 
         # Prediction
-        predicted_log_price = float(price_model.predict(input_df)[0])
+        predicted_log_price = float(price_model.predict(input_array)[0])
         
         # NOTE: Model target was likely raw price, but I added log transform in script?
         # Checking my previous edit: I added `df['log_price']` but the target was `price_in_rupees`.
