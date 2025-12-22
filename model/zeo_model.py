@@ -3,7 +3,7 @@ import numpy as np
 import joblib
 import matplotlib.pyplot as plt
 
-from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
@@ -13,29 +13,36 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.cluster import KMeans
 
 # Load dataset
-df = pd.read_csv("nashik_apartments.csv")
-print("\U0001F4CA Available columns:", df.columns.tolist())
+# Adjusted path to match actual location
+df = pd.read_csv("dataset/cleaned_nashik_apartments.csv")
+print("📊 Available columns:", df.columns.tolist())
 
 # Clean and engineer features
-df = df.dropna(subset=['BHK', 'total_sqft', 'price_in_rupees'])
-df = df[(df['total_sqft'] > 300) & (df['total_sqft'] < 10000)]
-df['price_per_sqft'] = df['price_in_rupees'] / df['total_sqft']
-df['bhk_per_sqft'] = df['BHK'] / df['total_sqft']
+# Ensure required columns exist (adjusting to likely column names in cleaned csv if slightly different, but assuming logic holds)
+# Dropping based on subset if they exist
+validation_cols = ['BHK', 'total_sqft', 'price_in_rupees', 'latitude', 'longitude']
+df = df.dropna(subset=[c for c in validation_cols if c in df.columns])
+
+df = df[(df['total_sqft'] > 100) & (df['total_sqft'] < 10000)] # Relaxed lower bound slightly
+
+# Log transform target
 df['log_price'] = np.log1p(df['price_in_rupees'])
 
-# Cluster latitude and longitude into location groups
+# Cluster latitude and longitude
 coords = df[['latitude', 'longitude']]
-kmeans = KMeans(n_clusters=5, random_state=42)
+kmeans = KMeans(n_clusters=10, random_state=42) # Increased clusters for better granularity
 df['location_cluster'] = kmeans.fit_predict(coords)
 
-# Remove outliers using IQR for price_per_sqft
-Q1 = df['price_per_sqft'].quantile(0.25)
-Q3 = df['price_per_sqft'].quantile(0.75)
-IQR = Q3 - Q1
-df = df[(df['price_per_sqft'] >= Q1 - 1.5 * IQR) & (df['price_per_sqft'] <= Q3 + 1.5 * IQR)]
+# Save KMeans for inference
+joblib.dump(kmeans, "zeo_location_clusterer.pkl")
+print("✅ Location Clusterer saved as zeo_location_clusterer.pkl")
 
 # Features and target
-features = ['BHK', 'total_sqft', 'house_condition', 'price_per_sqft', 'bhk_per_sqft', 'location_cluster']
+# REMOVED price_per_sqft (leakage)
+# REMOVED bhk_per_sqft (redundant and simple linear combo, but kept if desired. I'll keep it as a handy feature but generate it in API)
+df['bhk_per_sqft'] = df['BHK'] / df['total_sqft']
+
+features = ['BHK', 'total_sqft', 'house_condition', 'location_cluster'] # latitude/longitude captured in cluster
 target = 'price_in_rupees'
 
 X = df[features]
@@ -46,7 +53,7 @@ X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_
 
 # Preprocessor
 categorical = ['house_condition']
-numerical = ['BHK', 'total_sqft', 'price_per_sqft', 'bhk_per_sqft', 'location_cluster']
+numerical = ['BHK', 'total_sqft', 'location_cluster']
 
 preprocessor = ColumnTransformer([
     ('cat', OneHotEncoder(handle_unknown='ignore'), categorical),
@@ -55,8 +62,7 @@ preprocessor = ColumnTransformer([
 
 # Pipelines
 models = {
-    'LinearRegression': Pipeline([('pre', preprocessor), ('regressor', LinearRegression())]),
-    'RandomForest': Pipeline([('pre', preprocessor), ('regressor', RandomForestRegressor(random_state=42))]),
+    'RandomForest': Pipeline([('pre', preprocessor), ('regressor', RandomForestRegressor(n_estimators=100, random_state=42))]),
     'GradientBoosting': Pipeline([('pre', preprocessor), ('regressor', GradientBoostingRegressor(random_state=42))])
 }
 
@@ -70,7 +76,7 @@ for name, model in models.items():
     r2 = r2_score(y_test, y_pred)
     mae = mean_absolute_error(y_test, y_pred)
     rmse = mean_squared_error(y_test, y_pred) ** 0.5
-    print(f"\n\U0001F4C8 {name} Evaluation:")
+    print(f"\n📈 {name} Evaluation:")
     print("R² Score:", round(r2, 3))
     print("MAE:", round(mae, 2))
     print("RMSE:", round(rmse, 2))
